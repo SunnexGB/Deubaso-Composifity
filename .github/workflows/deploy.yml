@@ -1,0 +1,56 @@
+name: Build and release
+
+on:
+  push:
+    tags: ['DC*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: FFmpeg
+        shell: pwsh
+        run: |
+          choco install ffmpeg --no-progress -y
+          New-Item -ItemType Directory -Force main/bin | Out-Null
+          Copy-Item (Get-Command ffmpeg.exe).Source main/bin/ffmpeg.exe
+          Copy-Item (Get-Command ffprobe.exe).Source main/bin/ffprobe.exe
+
+      - name: Build
+        run: >-
+          pyinstaller --noconfirm --clean --onefile --windowed
+          --name Deubaso-Composifity
+          --paths main/modules
+          --paths main/assets/config
+          --add-data "main/assets;assets"
+          --add-binary "main/bin/ffmpeg.exe;bin"
+          --add-binary "main/bin/ffprobe.exe;bin"
+          main/modules/initialization.py
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/DC')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: dist/Deubaso-Composifity.exe
